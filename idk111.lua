@@ -1,12 +1,13 @@
 --==================================================================
---  Toilet Tower Defense | Legacy Macro (Delta)  v3
---  RightControl — меню
+--  Toilet Tower Defense | Legacy Macro (Delta)  v4
+--  Мобільна + ПК версія. Кнопка TDT зліва зверху — меню
 --==================================================================
 if getgenv().TDTMacroCleanup then pcall(getgenv().TDTMacroCleanup) end
 
 local Players = game:GetService("Players")
 local UIS     = game:GetService("UserInputService")
 local VU      = game:GetService("VirtualUser")
+local VIM     = game:GetService("VirtualInputManager")
 local Http    = game:GetService("HttpService")
 local TPS     = game:GetService("TeleportService")
 
@@ -20,7 +21,7 @@ local S = {
     delay = 2, restart = 20, maxEv = 6000,
     confirm = true, retries = 2,
     timeout = 0.6, radius = 70, blockFor = 4,
-    autoplay = false,
+    autoplay = false, input = "auto",
 }
 
 local CONNS, OLD_NAMECALL = {}, nil
@@ -120,8 +121,6 @@ local function isRoundActive()
     return false
 end
 
--- «підпис» стану: об'єкти в workspace + видимі GUI + непорожні тексти
--- (числові підписи грошей виключені, щоб не давати хибних спрацювань)
 local function sig()
     local out = { tostring(#workspace:GetChildren()) }
     local pg = LP:FindFirstChild("PlayerGui")
@@ -168,8 +167,21 @@ GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 local okCg, CG = pcall(function() return game:GetService("CoreGui") end)
 GUI.Parent = (okCg and CG) or LP:WaitForChild("PlayerGui")
 
+-- маленька кнопка-перемикач (на мобілці немає RightControl)
+local MINI = Instance.new("TextButton")
+MINI.Size = UDim2.fromOffset(46, 30)
+MINI.Position = UDim2.fromOffset(24, 74)
+MINI.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+MINI.BorderSizePixel = 0
+MINI.Font = Enum.Font.GothamBold
+MINI.TextSize = 12
+MINI.TextColor3 = Color3.new(1,1,1)
+MINI.Text = "TDT"
+MINI.Parent = GUI
+Instance.new("UICorner", MINI).CornerRadius = UDim.new(0, 6)
+
 local MAIN = Instance.new("Frame")
-MAIN.Size = UDim2.fromOffset(280, 400)
+MAIN.Size = UDim2.fromOffset(280, 432)
 MAIN.Position = UDim2.new(0, 24, 0, 110)
 MAIN.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 MAIN.BorderSizePixel = 0
@@ -178,32 +190,38 @@ Instance.new("UICorner", MAIN).CornerRadius = UDim.new(0, 8)
 local st = Instance.new("UIStroke", MAIN)
 st.Color = Color3.fromRGB(60, 65, 80)
 
+MINI.MouseButton1Click:Connect(function()
+    MAIN.Visible = not MAIN.Visible
+end)
+
 local TITLE = Instance.new("TextLabel")
 TITLE.Size = UDim2.new(1, 0, 0, 28)
 TITLE.BackgroundTransparency = 1
 TITLE.Font = Enum.Font.GothamBold
 TITLE.TextSize = 13
 TITLE.TextColor3 = Color3.fromRGB(235, 235, 240)
-TITLE.Text = "TDT LEGACY MACRO v3"
+TITLE.Text = "TDT LEGACY MACRO v4"
 TITLE.Parent = MAIN
 
--- перетягування за заголовок
 do
     local dragging, dragStart, startPos
     TITLE.InputBegan:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 then
+        if i.UserInputType == Enum.UserInputType.MouseButton1
+        or i.UserInputType == Enum.UserInputType.Touch then
             dragging, dragStart, startPos = true, i.Position, MAIN.Position
         end
     end)
     track(UIS.InputChanged:Connect(function(i)
-        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+        if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement
+        or i.UserInputType == Enum.UserInputType.Touch) then
             local d = i.Position - dragStart
             MAIN.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
                                       startPos.Y.Scale, startPos.Y.Offset + d.Y)
         end
     end))
     track(UIS.InputEnded:Connect(function(i)
-        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+        if i.UserInputType == Enum.UserInputType.MouseButton1
+        or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
     end))
 end
 
@@ -266,16 +284,23 @@ local checkBtn = btn("ПЕРЕВІРКА ДІЙ: ВКЛ", 224, Color3.fromRGB(35
     checkBtn.BackgroundColor3 = S.confirm and Color3.fromRGB(35, 110, 60) or Color3.fromRGB(45, 60, 95)
 end)
 
-btn("ЗБЕРЕГТИ", 256, Color3.fromRGB(60, 50, 100), function() saveMacro() end)
-btn("ЗАВАНТАЖИТИ", 288, Color3.fromRGB(60, 50, 100), function() loadMacro(false) end)
-btn("ОЧИСТИТИ", 320, Color3.fromRGB(70, 70, 80), function()
+local inputBtn = btn("ВВІД: АВТО", 256, Color3.fromRGB(45, 60, 95), function()
+    if S.input == "auto" then S.input = "vu"
+    elseif S.input == "vu" then S.input = "vim"
+    else S.input = "auto" end
+    inputBtn.Text = "ВВІД: " .. string.upper(S.input)
+end)
+
+btn("ЗБЕРЕГТИ", 288, Color3.fromRGB(60, 50, 100), function() saveMacro() end)
+btn("ЗАВАНТАЖИТИ", 320, Color3.fromRGB(60, 50, 100), function() loadMacro(false) end)
+btn("ОЧИСТИТИ", 352, Color3.fromRGB(70, 70, 80), function()
     S.events = {}
     STATUS.Text = "Очищено"
 end)
 
 STATUS = Instance.new("TextLabel")
 STATUS.Size = UDim2.new(1, -20, 0, 40)
-STATUS.Position = UDim2.fromOffset(10, 352)
+STATUS.Position = UDim2.fromOffset(10, 384)
 STATUS.BackgroundTransparency = 1
 STATUS.Font = Enum.Font.Gotham
 STATUS.TextSize = 11
@@ -288,21 +313,27 @@ STATUS.Parent = MAIN
 
 local function overGui(pos)
     local p, s = MAIN.AbsolutePosition, MAIN.AbsoluteSize
+    if not MAIN.Visible then
+        local mp, ms = MINI.AbsolutePosition, MINI.AbsoluteSize
+        return pos.X >= mp.X and pos.X <= mp.X + ms.X and pos.Y >= mp.Y and pos.Y <= mp.Y + ms.Y
+    end
     return pos.X >= p.X and pos.X <= p.X + s.X and pos.Y >= p.Y and pos.Y <= p.Y + s.Y
 end
 
---==================== запис кліків / клавіш ====================
-track(UIS.InputBegan:Connect(function(input, gp)
-    if gp or S.playing or not S.recording then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+--==================== запис кліків / тачів / клавіш ====================
+track(UIS.InputBegan:Connect(function(input, _gp)
+    if S.playing or not S.recording then return end
+    local it = input.UserInputType
+    if it == Enum.UserInputType.MouseButton1 or it == Enum.UserInputType.Touch then
         if overGui(input.Position) then return end
         local last = S.events[#S.events]
         if last and last.kind == "click"
         and math.abs(last.x - input.Position.X) < 6
         and math.abs(last.y - input.Position.Y) < 6
         and (os.clock() - S.t0 - last.t) < 0.06 then return end
-        push({ kind = "click", x = input.Position.X, y = input.Position.Y })
-    elseif input.UserInputType == Enum.UserInputType.Keyboard then
+        push({ kind = "click", x = input.Position.X, y = input.Position.Y,
+               touch = (it == Enum.UserInputType.Touch) })
+    elseif it == Enum.UserInputType.Keyboard then
         if SKIP_KEYS[input.KeyCode] then return end
         push({ kind = "key", key = input.KeyCode.Name })
     end
@@ -332,11 +363,32 @@ OLD_NAMECALL = hookmetamethod(game, "__namecall", newcclosure(function(self, ...
 end))
 
 --==================== відтворення ====================
-local function clickAt(x, y)
+local function insetY()
+    local ok, v = pcall(function() return UIS:GetGuiInset() end)
+    if ok and typeof(v) == "Vector2" then return v.Y end
+    return 36
+end
+
+local function mouseClick(x, y)
+    local iy = insetY()
+    pcall(function()
+        VIM:SendMouseButtonEvent(x, y - iy, 0, true, game, 0)
+        task.wait(0.03)
+        VIM:SendMouseButtonEvent(x, y - iy, 0, false, game, 0)
+    end)
+end
+
+local function clickAt(x, y, touch)
     local cur = UIS:GetMouseLocation()
     pcall(mousemoverel, x - cur.X, y - cur.Y)
-    task.wait(0.03)
-    pcall(function() VU:ClickButton1(Vector2.new(x, y)) end)
+    task.wait(0.02)
+    local m = S.input
+    if m == "auto" then m = touch and "vu" or "vim" end
+    if m == "vim" then
+        mouseClick(x, y)
+    else
+        pcall(function() VU:ClickButton1(Vector2.new(x, y)) end)
+    end
 end
 
 local function fireRemote(ev)
@@ -372,7 +424,7 @@ local function isBlocked(x, y)
     local now = os.clock()
     for i = #BLOCKED, 1, -1 do
         local b = BLOCKED[i]
-        if b.until < now then table.remove(BLOCKED, i)
+        if b.exp < now then table.remove(BLOCKED, i)
         elseif math.abs(b.x - x) < S.radius and math.abs(b.y - y) < S.radius then
             return true
         end
@@ -406,11 +458,11 @@ local function replayOnce()
                 end
                 local menuClick = findPlayAgain() ~= nil
                 local ok
-                if menuClick then clickAt(ev.x, ev.y); ok = true
-                else ok = perform(function() clickAt(ev.x, ev.y) end) end
+                if menuClick then clickAt(ev.x, ev.y, ev.touch); ok = true
+                else ok = perform(function() clickAt(ev.x, ev.y, ev.touch) end) end
                 if not ok then
                     failed = failed + 1
-                    BLOCKED[#BLOCKED+1] = { x = ev.x, y = ev.y, until = os.clock() + S.blockFor }
+                    BLOCKED[#BLOCKED+1] = { x = ev.x, y = ev.y, exp = os.clock() + S.blockFor }
                     STATUS.Text = ("Дія %d не підтверджена — зона заблокована"):format(ev.id)
                 end
             elseif ev.kind == "remote" then
@@ -431,14 +483,14 @@ local function replayOnce()
     return true
 end
 
---==================== Play Again з очікуванням стану ====================
+--==================== Play Again ====================
 local function pressPlayAgain()
     local t0 = os.clock()
     while os.clock() - t0 < 25 do
         local b = findPlayAgain()
         if b then
             local c = b.AbsolutePosition + b.AbsoluteSize / 2
-            clickAt(c.X, c.Y)
+            clickAt(c.X, c.Y, false)
             return true
         end
         task.wait(0.3)
@@ -493,7 +545,8 @@ function saveMacro()
     if #S.events == 0 then STATUS.Text = "Нічого зберігати"; return end
     local payload = Http:JSONEncode({
         mode = S.mode, loop = S.loop, delay = S.delay,
-        restart = S.restart, autoplay = S.autoplay, events = S.events,
+        restart = S.restart, autoplay = S.autoplay, input = S.input,
+        events = S.events,
     })
     local ok = pcall(writefile, SAVE, payload)
     if not ok then STATUS.Text = "Помилка запису файлу"; return end
@@ -521,16 +574,18 @@ function loadMacro(loud)
     S.delay    = tonumber(data.delay) or 2
     S.restart  = tonumber(data.restart) or 20
     S.autoplay = data.autoplay == true
+    S.input    = data.input or "auto"
     modeBtn.Text  = "РЕЖИМ: " .. string.upper(S.mode)
     loopBtn.Text  = "ЦИКЛ: " .. (S.loop and "ВКЛ" or "ВИКЛ")
     loopBtn.BackgroundColor3 = S.loop and Color3.fromRGB(35,110,60) or Color3.fromRGB(45,60,95)
     autoBtn.Text  = "АВТОСТАРТ: " .. (S.autoplay and "ВКЛ" or "ВИКЛ")
     autoBtn.BackgroundColor3 = S.autoplay and Color3.fromRGB(35,110,60) or Color3.fromRGB(45,60,95)
+    inputBtn.Text = "ВВІД: " .. string.upper(S.input)
     STATUS.Text = ("Завантажено %d подій"):format(#S.events)
     return true
 end
 
---==================== автостарт після реджойну ====================
+--==================== автостарт ====================
 task.spawn(function()
     if not loadMacro(false) then return end
     if not S.autoplay or #S.events == 0 then return end
